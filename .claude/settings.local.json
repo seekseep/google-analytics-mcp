@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:endgrate.com)",
+      "WebFetch(domain:blog.fka.dev)",
+      "Bash(npx tsc:*)",
+      "Bash(curl:*)",
+      "Bash(npm prune:*)",
+      "Bash(node -e:*)"
+    ]
+  }
+}
