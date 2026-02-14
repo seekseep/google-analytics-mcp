@@ -192,6 +192,129 @@ server.registerTool("get_traffic_sources", {
   }
 });
 
+// 日別トレンド
+server.registerTool("get_daily_trend", {
+  description: "Get daily trend of key metrics for a GA4 property",
+  inputSchema: {
+    propertyId: z.string().describe("GA4 property ID"),
+    startDate: z.string().default("28daysAgo").describe("Start date"),
+    endDate: z.string().default("today").describe("End date"),
+    metrics: z.array(z.string()).default(["activeUsers", "sessions", "screenPageViews"]).describe("Metrics to track daily"),
+  },
+}, async ({ propertyId, startDate, endDate, metrics }) => {
+  try {
+    const [response] = await analyticsDataClient.runReport({
+      property: `properties/${propertyId}`,
+      dateRanges: [{ startDate, endDate }],
+      dimensions: [{ name: "date" }],
+      metrics: metrics.map((name) => ({ name })),
+      orderBys: [{ dimension: { dimensionName: "date" }, desc: false }],
+      limit: 90,
+    });
+
+    const metHeaders = (response.metricHeaders || []).map((h) => h.name);
+    const rows = (response.rows || []).map((row) => {
+      const d = row.dimensionValues[0].value;
+      const obj = { date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` };
+      metHeaders.forEach((h, i) => { obj[h] = row.metricValues[i].value; });
+      return obj;
+    });
+
+    return {
+      content: [{ type: "text", text: JSON.stringify(rows, null, 2) }],
+    };
+  } catch (error) {
+    return {
+      content: [{ type: "text", text: `Error: ${error.message}` }],
+      isError: true,
+    };
+  }
+});
+
+// デバイス別
+server.registerTool("get_device_breakdown", {
+  description: "Get device category breakdown (desktop, mobile, tablet) for a GA4 property",
+  inputSchema: {
+    propertyId: z.string().describe("GA4 property ID"),
+    startDate: z.string().default("28daysAgo").describe("Start date"),
+    endDate: z.string().default("today").describe("End date"),
+  },
+}, async ({ propertyId, startDate, endDate }) => {
+  try {
+    const [response] = await analyticsDataClient.runReport({
+      property: `properties/${propertyId}`,
+      dateRanges: [{ startDate, endDate }],
+      dimensions: [{ name: "deviceCategory" }],
+      metrics: [
+        { name: "activeUsers" },
+        { name: "sessions" },
+        { name: "screenPageViews" },
+        { name: "engagementRate" },
+      ],
+      orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+    });
+
+    const rows = (response.rows || []).map((row) => ({
+      device: row.dimensionValues[0].value,
+      users: row.metricValues[0].value,
+      sessions: row.metricValues[1].value,
+      pageViews: row.metricValues[2].value,
+      engagementRate: `${(parseFloat(row.metricValues[3].value) * 100).toFixed(1)}%`,
+    }));
+
+    return {
+      content: [{ type: "text", text: JSON.stringify(rows, null, 2) }],
+    };
+  } catch (error) {
+    return {
+      content: [{ type: "text", text: `Error: ${error.message}` }],
+      isError: true,
+    };
+  }
+});
+
+// 国別アクセス
+server.registerTool("get_geo_breakdown", {
+  description: "Get geographic breakdown (by country) for a GA4 property",
+  inputSchema: {
+    propertyId: z.string().describe("GA4 property ID"),
+    startDate: z.string().default("28daysAgo").describe("Start date"),
+    endDate: z.string().default("today").describe("End date"),
+    limit: z.number().default(20).describe("Max countries to return"),
+  },
+}, async ({ propertyId, startDate, endDate, limit }) => {
+  try {
+    const [response] = await analyticsDataClient.runReport({
+      property: `properties/${propertyId}`,
+      dateRanges: [{ startDate, endDate }],
+      dimensions: [{ name: "country" }],
+      metrics: [
+        { name: "activeUsers" },
+        { name: "sessions" },
+        { name: "engagementRate" },
+      ],
+      orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+      limit,
+    });
+
+    const rows = (response.rows || []).map((row) => ({
+      country: row.dimensionValues[0].value,
+      users: row.metricValues[0].value,
+      sessions: row.metricValues[1].value,
+      engagementRate: `${(parseFloat(row.metricValues[2].value) * 100).toFixed(1)}%`,
+    }));
+
+    return {
+      content: [{ type: "text", text: JSON.stringify(rows, null, 2) }],
+    };
+  } catch (error) {
+    return {
+      content: [{ type: "text", text: `Error: ${error.message}` }],
+      isError: true,
+    };
+  }
+});
+
 // カスタムレポート
 server.registerTool("run_report", {
   description: "Run a custom GA4 report with specified dimensions and metrics",
